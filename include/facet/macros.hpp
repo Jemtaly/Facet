@@ -1,6 +1,6 @@
 #pragma once
 
-#include <facet.hpp>
+#include <facet/core.hpp>
 
 namespace fct {
 namespace detail {

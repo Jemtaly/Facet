@@ -1,8 +1,8 @@
 #include <cassert>
 #include <type_traits>
 
+#define FACET_ENABLE_REFLECTION 1
 #include <facet.hpp>
-#include <facet/reflection.hpp>
 
 struct[[= fct::spec]]
       [[= fct::local_id]] IRoot {

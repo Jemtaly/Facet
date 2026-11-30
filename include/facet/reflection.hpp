@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-#include <facet.hpp>
+#include <facet/core.hpp>
 
 // ============================================================================
 // Reflection utilities

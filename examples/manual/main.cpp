@@ -1,8 +1,8 @@
 #include <cassert>
 #include <typeinfo>
 
+#define FACET_ENABLE_REFLECTION 1
 #include <facet.hpp>
-#include <facet/reflection.hpp>
 
 namespace manual_names {
 // An unnamed forwarder keeps its class name out of facade member lookup.

@@ -1,7 +1,7 @@
 #include <cassert>
 
+#define FACET_ENABLE_REFLECTION 1
 #include <facet.hpp>
-#include <facet/reflection.hpp>
 
 struct [[= fct::spec]] ISelect {
     int select(int value) const;

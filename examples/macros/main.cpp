@@ -1,6 +1,7 @@
 #include <cassert>
 
-#include <facet/macros.hpp>
+#define FACET_ENABLE_MACROS 1
+#include <facet.hpp>
 
 FACET_METHOD(Increment, increment);
 

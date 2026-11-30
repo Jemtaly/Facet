@@ -1,7 +1,8 @@
 #include <cassert>
 
-#include <facet/macros.hpp>
-#include <facet/reflection.hpp>
+#define FACET_ENABLE_REFLECTION 1
+#define FACET_ENABLE_MACROS 1
+#include <facet.hpp>
 
 struct [[= fct::spec]] ICounter {
     int value() const;

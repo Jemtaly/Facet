@@ -1,7 +1,7 @@
 #pragma once
 
+#define FACET_ENABLE_REFLECTION 1
 #include <facet.hpp>
-#include <facet/reflection.hpp>
 
 namespace facet_test_abi {
 struct[[= fct::spec]]

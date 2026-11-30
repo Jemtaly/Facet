@@ -123,12 +123,15 @@ Facet is header-only. Add the [`include/`](./include/) directory to your compile
 
 | Header | Purpose |
 | --- | --- |
-| [`<facet.hpp>`](./include/facet.hpp) | Core handles, protocol primitives, facades, conversions and runtime queries |
+| [`<facet.hpp>`](./include/facet.hpp) | Aggregate header for the core and memory APIs, with optional interface headers |
+| [`<facet/core.hpp>`](./include/facet/core.hpp) | Core handles, protocol primitives, facades, conversions and runtime queries |
 | [`<facet/macros.hpp>`](./include/facet/macros.hpp) | `FACET_METHOD` and `fct::interface` declarations for hand-written interfaces |
 | [`<facet/reflection.hpp>`](./include/facet/reflection.hpp) | Reflection-generated protocol from `[[=fct::spec]]` interfaces, plus reflection annotations and ids |
-| [`<facet/memory.hpp>`](./include/facet/memory.hpp) | Unique, shared and borrowed ownership wrappers and factories |
+| [`<facet/memory.hpp>`](./include/facet/memory.hpp) | Memory-management aggregate header |
+| [`<facet/memory/unique.hpp>`](./include/facet/memory/unique.hpp) | Unique ownership wrappers and factories |
+| [`<facet/memory/shared.hpp>`](./include/facet/memory/shared.hpp) | Shared and borrowed ownership wrappers and factories |
 
-Both `<facet/reflection.hpp>` and `<facet/memory.hpp>` include `<facet.hpp>`.
+`<facet.hpp>` includes the core and memory APIs. Define `FACET_ENABLE_MACROS` or `FACET_ENABLE_REFLECTION` to `1` before including it to enable the corresponding interface declarations. You can also include either interface header directly.
 
 Compile a program that uses the core protocol or macro declarations with a C++20 compiler:
 
@@ -165,8 +168,8 @@ target_compile_options(my_app PRIVATE -freflection)
 #include <cassert>
 #include <string>
 
+#define FACET_ENABLE_REFLECTION 1
 #include <facet.hpp>
-#include <facet/reflection.hpp>
 
 // 1. Declare an interface. Methods are declared only, never defined.
 struct [[=fct::spec]] IShape {
@@ -1060,7 +1063,7 @@ The core header knows nothing about specs. It reads only these specializations:
 - `vtable_for<Impl, Face>::value`
 - optionally, `interface_id<Face>::value`
 
-`reflection.hpp`, `<facet/macros.hpp>` and hand-written specializations are sources of these protocol types. The *interface closure* of a face is the face plus all of its direct and indirect bases, collected depth-first without duplicates. It's computed only through `direct_bases`, so core, macro and reflected interfaces combine through the same path.
+`<facet/reflection.hpp>`, `<facet/macros.hpp>` and hand-written specializations are sources of these protocol types. The *interface closure* of a face is the face plus all of its direct and indirect bases, collected depth-first without duplicates. It's computed only through `direct_bases`, so core, macro and reflected interfaces combine through the same path.
 
 ### 8.3 Generated vtables
 

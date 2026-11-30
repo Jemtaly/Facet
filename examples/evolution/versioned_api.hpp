@@ -1,7 +1,7 @@
 #pragma once
 
+#define FACET_ENABLE_REFLECTION 1
 #include <facet.hpp>
-#include <facet/reflection.hpp>
 
 #ifndef FACET_TEST_API_LEVEL
 #define FACET_TEST_API_LEVEL 2

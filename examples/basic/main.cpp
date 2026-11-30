@@ -1,8 +1,8 @@
 #include <cassert>
 #include <string>
 
+#define FACET_ENABLE_REFLECTION 1
 #include <facet.hpp>
-#include <facet/reflection.hpp>
 
 struct[[= fct::spec]] INamed {
     std::string name() const;
