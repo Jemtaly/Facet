@@ -3,13 +3,8 @@ $ErrorActionPreference = "Stop"
 $compiler = if ($env:CXX) { $env:CXX } else { "g++" }
 $rootDir = Split-Path -Parent $PSScriptRoot
 $testsDir = Join-Path $rootDir "examples"
+$includeArgs = @("-I", (Join-Path $rootDir "include"))
 $buildDir = Join-Path $env:TEMP ("facet-examples-" + [guid]::NewGuid().ToString("N"))
-$oldPath = $env:PATH
-$includeArgs = @(
-    "-std=c++26",
-    "-freflection",
-    "-I", (Join-Path $rootDir "include")
-)
 
 New-Item -ItemType Directory -Path $buildDir | Out-Null
 
@@ -30,14 +25,14 @@ function Invoke-TestProgram {
 }
 
 function Build-And-RunProject {
-    param([string]$Project)
+    param([string]$Name, [string]$Project, [string[]]$CompilerFlags)
 
-    $projectPath = Join-Path $testsDir "$Project"
-    $program = Join-Path $buildDir "$Project.exe"
+    $projectPath = Join-Path $testsDir $Project
+    $program = Join-Path $buildDir "$Name.exe"
 
-    Write-Host "Building and running project: $Project"
+    Write-Host "Building and running project: $Name"
     Invoke-Compiler (
-        $includeArgs + @(
+        $includeArgs + $CompilerFlags + @(
             (Join-Path $projectPath "main.cpp"),
             "-o", $program
         )
@@ -46,16 +41,16 @@ function Build-And-RunProject {
 }
 
 function Build-And-RunSharedProject {
-    param([string]$Project)
+    param([string]$Name, [string]$Project, [string[]]$CompilerFlags)
 
     $projectPath = Join-Path $testsDir $Project
-    $plugin = Join-Path $buildDir "$Project-plugin.dll"
-    $importLibrary = Join-Path $buildDir "lib$Project-plugin.a"
-    $program = Join-Path $buildDir "$Project.exe"
+    $plugin = Join-Path $buildDir "$Name-plugin.dll"
+    $importLibrary = Join-Path $buildDir "lib$Name-plugin.a"
+    $program = Join-Path $buildDir "$Name.exe"
 
-    Write-Host "Building and running project: $Project"
+    Write-Host "Building and running project: $Name"
     Invoke-Compiler (
-        $includeArgs + @(
+        $includeArgs + $CompilerFlags + @(
             "-shared",
             (Join-Path $projectPath "plugin.cpp"),
             "-Wl,--out-implib,$importLibrary",
@@ -63,40 +58,40 @@ function Build-And-RunSharedProject {
         )
     )
     Invoke-Compiler (
-        $includeArgs + @(
+        $includeArgs + $CompilerFlags + @(
             (Join-Path $projectPath "main.cpp"),
             $importLibrary,
             "-o", $program
         )
     )
-    $env:PATH = "$buildDir;$oldPath"
     Invoke-TestProgram $program
 }
 
 try {
-    foreach ($project in @(
-            "basic",
-            "query",
-            "overload",
-            "dispatch",
-            "manual",
-            "macros",
-            "mixed",
-            "memory"
-        )) {
-        Build-And-RunProject $project
-    }
+    $macrosFlags = @("-std=c++20")
+    Build-And-RunProject basic-macros basic $macrosFlags
+    Build-And-RunProject overload-macros overload $macrosFlags
+    Build-And-RunProject upcast-macros upcast $macrosFlags
+    Build-And-RunProject query-macros query $macrosFlags
+    Build-And-RunProject dispatch-macros dispatch $macrosFlags
+    Build-And-RunProject memory-macros memory $macrosFlags
+    Build-And-RunProject manual-macros manual $macrosFlags
+    Build-And-RunSharedProject abi-macros abi $macrosFlags
+    Build-And-RunSharedProject evolution-macros evolution $macrosFlags
 
-    foreach ($project in @(
-            "abi",
-            "evolution"
-        )) {
-        Build-And-RunSharedProject $project
-    }
+    $reflectionFlags = @("-std=c++26", "-freflection", "-DFACET_EXAMPLE_REFLECTION")
+    Build-And-RunProject basic-reflection basic $reflectionFlags
+    Build-And-RunProject overload-reflection overload $reflectionFlags
+    Build-And-RunProject upcast-reflection upcast $reflectionFlags
+    Build-And-RunProject query-reflection query $reflectionFlags
+    Build-And-RunProject dispatch-reflection dispatch $reflectionFlags
+    Build-And-RunProject memory-reflection memory $reflectionFlags
+    Build-And-RunProject manual-reflection manual $reflectionFlags
+    Build-And-RunSharedProject abi-reflection abi $reflectionFlags
+    Build-And-RunSharedProject evolution-reflection evolution $reflectionFlags
 
     Write-Host "All tests passed."
 }
 finally {
-    $env:PATH = $oldPath
     Remove-Item -LiteralPath $buildDir -Recurse -Force
 }

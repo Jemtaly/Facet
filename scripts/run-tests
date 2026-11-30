@@ -9,16 +9,8 @@ ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 TESTS_DIR="$ROOT_DIR/examples"
 
 BUILD_DIR=$(mktemp -d -t facet-examples-XXXXXX)
-OLD_LD_LIBRARY_PATH=$LD_LIBRARY_PATH
-
-INCLUDE_ARGS=(
-    "-std=c++26"
-    "-freflection"
-    "-I" "$ROOT_DIR/include"
-)
 
 cleanup() {
-    export LD_LIBRARY_PATH=$OLD_LD_LIBRARY_PATH
     if [ -d "$BUILD_DIR" ]; then
         rm -rf "$BUILD_DIR"
     fi
@@ -26,36 +18,52 @@ cleanup() {
 trap cleanup EXIT
 
 build_and_run_project() {
-    local project="$1"
-    local project_path="$TESTS_DIR/$project"
-    local program="$BUILD_DIR/$project"
+    local name="$1"
+    local project_path="$TESTS_DIR/$2"
+    shift 2
+    local program="$BUILD_DIR/$name"
 
-    echo "[build-program] ${project}"
-    $COMPILER "${INCLUDE_ARGS[@]}" "$project_path/main.cpp" -o "$program"
-    echo "[run-program]   ${project}"
+    echo "[build-program] $name"
+    "$COMPILER" -I "$ROOT_DIR/include" "$@" "$project_path/main.cpp" -o "$program"
+    echo "[run-program]   $name"
     "$program"
 }
 
 build_and_run_shared_project() {
-    local project="$1"
-    local project_path="$TESTS_DIR/$project"
-    local plugin="$BUILD_DIR/lib${project}-plugin.so"
-    local program="$BUILD_DIR/$project"
+    local name="$1"
+    local project_path="$TESTS_DIR/$2"
+    shift 2
+    local plugin="$BUILD_DIR/lib${name}-plugin.so"
+    local program="$BUILD_DIR/$name"
 
-    echo "[build-plugin]  ${project}"
-    $COMPILER "${INCLUDE_ARGS[@]}" -shared -fPIC "$project_path/plugin.cpp" -o "$plugin"
-    echo "[build-program] ${project}"
-    $COMPILER "${INCLUDE_ARGS[@]}" "$project_path/main.cpp" -L"$BUILD_DIR" -l"${project}-plugin" -Wl,-rpath,"$BUILD_DIR" -o "$program"
-    echo "[run-program]   ${project}"
+    echo "[build-plugin]  $name"
+    "$COMPILER" -I "$ROOT_DIR/include" "$@" -shared -fPIC "$project_path/plugin.cpp" -o "$plugin"
+    echo "[build-program] $name"
+    "$COMPILER" -I "$ROOT_DIR/include" "$@" "$project_path/main.cpp" -L"$BUILD_DIR" -l"${name}-plugin" -Wl,-rpath,"$BUILD_DIR" -o "$program"
+    echo "[run-program]   $name"
     "$program"
 }
 
-for project in basic query overload dispatch manual macros mixed memory; do
-    build_and_run_project "$project"
-done
+macros_flags=(-std=c++20)
+build_and_run_project basic-macros basic "${macros_flags[@]}"
+build_and_run_project overload-macros overload "${macros_flags[@]}"
+build_and_run_project upcast-macros upcast "${macros_flags[@]}"
+build_and_run_project query-macros query "${macros_flags[@]}"
+build_and_run_project dispatch-macros dispatch "${macros_flags[@]}"
+build_and_run_project memory-macros memory "${macros_flags[@]}"
+build_and_run_project manual-macros manual "${macros_flags[@]}"
+build_and_run_shared_project abi-macros abi "${macros_flags[@]}"
+build_and_run_shared_project evolution-macros evolution "${macros_flags[@]}"
 
-for project in abi evolution; do
-    build_and_run_shared_project "$project"
-done
+reflection_flags=(-std=c++26 -freflection -DFACET_EXAMPLE_REFLECTION)
+build_and_run_project basic-reflection basic "${reflection_flags[@]}"
+build_and_run_project overload-reflection overload "${reflection_flags[@]}"
+build_and_run_project upcast-reflection upcast "${reflection_flags[@]}"
+build_and_run_project query-reflection query "${reflection_flags[@]}"
+build_and_run_project dispatch-reflection dispatch "${reflection_flags[@]}"
+build_and_run_project memory-reflection memory "${reflection_flags[@]}"
+build_and_run_project manual-reflection manual "${reflection_flags[@]}"
+build_and_run_shared_project abi-reflection abi "${reflection_flags[@]}"
+build_and_run_shared_project evolution-reflection evolution "${reflection_flags[@]}"
 
 echo "All tests passed."

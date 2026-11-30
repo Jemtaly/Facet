@@ -1,12 +1,9 @@
 #include <cassert>
+#include <functional>
 #include <type_traits>
+#include <utility>
 
-#define FACET_ENABLE_REFLECTION 1
-#include <facet.hpp>
-
-struct[[= fct::spec]] ICounter {
-    int count() const;
-};
+#include "interfaces.hpp"
 
 struct Tracked {
     static inline int alive = 0;
@@ -69,11 +66,6 @@ void test_tracked_lifetime() {
     assert(Tracked::alive == 0);
     assert(Tracked::destroyed == 3);
 }
-
-struct[[= fct::spec]] IRetainable {
-    fct::shared_facets<IRetainable> retain() const;
-    void invoke(std::function<void(fct::borrowed_facets<IRetainable>)>) const;
-};
 
 struct Retainable : fct::enable_shared_from_self<Retainable> {
     static inline int alive = 0;

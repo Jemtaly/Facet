@@ -1,12 +1,8 @@
 #include <cassert>
 
-#define FACET_ENABLE_REFLECTION 1
-#include <facet.hpp>
+#include "interfaces.hpp"
 
-struct [[= fct::spec]] ISelect {
-    int select(int value) const;
-};
-
+#ifdef FACET_EXAMPLE_REFLECTION
 struct ExactStaticWins {
     int select(int value) const {
         return value + 10;
@@ -56,21 +52,31 @@ void test_default_dispatcher() {
     CompatibleMemberWins model_d;
     assert(fct::as_facets<ISelect>(&model_d)->select(1) == 71);
 }
+#else
+struct StaticWins {
+    int select(int value) const {
+        return value + 10;
+    }
 
-struct [[= fct::spec]] IShippingQuote {
-    double quote_dollars_per_kilogram(double kilograms) const;
-
-    [[= fct::dispatch_via([](auto self, double grams) -> double {
-        if constexpr (requires {
-            { self.get()->quote_cents_per_gram(grams) } -> std::convertible_to<double>;
-        }) {
-            return self.get()->quote_cents_per_gram(grams);
-        } else {
-            return self->quote_dollars_per_kilogram(grams / 1000) * 100;
-        }
-    })]]
-    double quote_cents_per_gram(double grams) const;
+    static int select(fct::typed_facets<StaticWins, ISelect>, int value) {
+        return value + 20;
+    }
 };
+
+struct MemberOnly {
+    int select(int value) const {
+        return value + 30;
+    }
+};
+
+void test_default_dispatcher() {
+    StaticWins both;
+    assert(fct::as_facets<ISelect>(&both)->select(1) == 21);
+
+    MemberOnly member;
+    assert(fct::as_facets<ISelect>(&member)->select(1) == 31);
+}
+#endif
 
 struct CentRateService {
     double quote_dollars_per_kilogram(double kilograms) const {
@@ -99,21 +105,6 @@ void test_custom_dispatcher() {
     assert(dollar_quote->quote_dollars_per_kilogram(2) == 2.5);
     assert(dollar_quote->quote_cents_per_gram(2000) == 250);
 }
-
-template<typename Sig>
-struct IFunction;
-
-template<typename Ret, typename... Args>
-struct [[= fct::spec]] IFunction<Ret(Args...)> {
-    [[= fct::dispatch_via([](auto self, Args... args) -> Ret
-        requires requires {
-            { (*self.get())(args...) } -> std::convertible_to<Ret>;
-        }
-    {
-        return (*self.get())(args...);
-    })]]
-    Ret invoke(Args... args) const;
-};
 
 void test_custom_dispatcher_with_requires() {
     auto lambda = [](int x) -> int {

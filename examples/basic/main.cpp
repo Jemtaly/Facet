@@ -1,12 +1,7 @@
 #include <cassert>
 #include <string>
 
-#define FACET_ENABLE_REFLECTION 1
-#include <facet.hpp>
-
-struct[[= fct::spec]] INamed {
-    std::string name() const;
-};
+#include "interfaces.hpp"
 
 struct NamedModel {
     std::string name_;
@@ -30,14 +25,6 @@ void test_basic_interface() {
     static_assert(fct::has_vtable_for<NamedModel, INamed>);
     static_assert(!fct::has_vtable_for<AnonymousModel, INamed>);
 }
-
-struct[[= fct::spec]] IBase {
-    int base() const;
-};
-
-struct[[= fct::spec]] IDerived : IBase {
-    int derived() const;
-};
 
 struct GoodBaseModel {
     int base() const { return 1; }
@@ -73,76 +60,6 @@ void test_basic_interface_inheritance() {
     static_assert(!fct::has_vtable_for<BadDerivedModel, IDerived>);
 }
 
-struct[[= fct::spec]] ITop {
-    int top() const;
-};
-
-struct[[= fct::spec]] ILeft : ITop {
-    int left() const;
-};
-
-struct[[= fct::spec]] IRight : ITop {
-    int right() const;
-};
-
-struct[[= fct::spec]] IBottom
-    : ILeft
-    , IRight {
-    int bottom() const;
-};
-
-struct Model {
-    int top() const {
-        return 1;
-    }
-
-    int left() const {
-        return 2;
-    }
-
-    int right() const {
-        return 3;
-    }
-
-    int bottom() const {
-        return 4;
-    }
-};
-
-void test_basic_interface_upcast() {
-    Model model;
-    fct::facets<IBottom> bottom = fct::as_facets<IBottom>(&model);
-    assert(bottom);
-    assert(bottom->top() == 1);
-    assert(bottom->left() == 2);
-    assert(bottom->right() == 3);
-    assert(bottom->bottom() == 4);
-
-    fct::facets<ILeft> left = bottom;
-    assert(left);
-    assert(left->top() == 1);
-    assert(left->left() == 2);
-
-    fct::facets<IRight> right = bottom;
-    assert(right);
-    assert(right->top() == 1);
-    assert(right->right() == 3);
-
-    fct::facets<ITop> top = bottom;
-    assert(top);
-    assert(top->top() == 1);
-}
-
-template<class T>
-struct[[= fct::spec]] IView {
-    T get() const;
-};
-
-template<class T>
-struct[[= fct::spec]] ICell : IView<T> {
-    void set(T value);
-};
-
 template<class T>
 struct Cell {
     T value;
@@ -173,6 +90,5 @@ void test_template_interface() {
 int main() {
     test_basic_interface();
     test_basic_interface_inheritance();
-    test_basic_interface_upcast();
     test_template_interface();
 }

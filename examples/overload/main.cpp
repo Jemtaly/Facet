@@ -1,13 +1,7 @@
 #include <cassert>
 #include <string>
 
-#define FACET_ENABLE_REFLECTION 1
-#include <facet.hpp>
-
-struct[[= fct::spec]] ICalculator {
-    int calculate(int value) const;
-    double calculate(double value) const;
-};
+#include "interfaces.hpp"
 
 struct Calculator {
     int calculate(int value) const {
@@ -26,14 +20,6 @@ void test_overload_within_single_interface() {
     assert(handle->calculate(2.0) == 5.0);
 }
 
-struct[[= fct::spec]] ITextChannel {
-    std::string send(int index) const;
-};
-
-struct[[= fct::spec]] IIndexChannel {
-    double send(double index) const;
-};
-
 struct Channel {
     std::string send(int index) const {
         return std::to_string(index);
@@ -50,14 +36,6 @@ void test_overload_between_different_interfaces() {
     assert(handle->send(2) == "2");
     assert(handle->send(2.0) == 1.0);
 }
-
-struct[[= fct::spec]] ILeft {
-    int value() const;
-};
-
-struct[[= fct::spec]] IRight {
-    int value() const;
-};
 
 struct ConflictModel {
     static int value(fct::typed_facets<ConflictModel, ILeft>) {
@@ -76,8 +54,31 @@ void test_conflict_between_different_interfaces() {
     assert(handle.as<IRight>()->value() == 2);
 }
 
+struct Counter {
+    int value = 0;
+
+    int increment() {
+        return add(1);
+    }
+
+    int add(int step) {
+        return value += step;
+    }
+};
+
+void test_inherited_overload() {
+    Counter counter;
+    auto handle = fct::as_facets<IAdjustableCounter>(&counter);
+    assert(handle->increment() == 1);
+    assert(handle->increment(4) == 5);
+
+    fct::facets<ICounter> base = handle;
+    assert(base->increment() == 6);
+}
+
 int main() {
     test_overload_within_single_interface();
+    test_inherited_overload();
     test_overload_between_different_interfaces();
     test_conflict_between_different_interfaces();
 }

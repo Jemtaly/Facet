@@ -713,7 +713,7 @@ When a custom vtable layout or a custom dispatch path is required, specialize th
 | `vtable_for<Impl, I>` | `static constexpr vtable_t<I> const* value`: the table used when `Impl` is adapted as `I`. |
 | `interface_id<I>` *(optional)* | `static constexpr interface_id_t value`: enables runtime queries for `I`. |
 
-Manual interfaces can be incomplete tag types. The [`manual`](./examples/manual/) example uses embedded base tables, hand-written names and invokers, a reflected interface derived from a manual interface, and a template interface.
+Manual interfaces can be incomplete tag types. The [`manual`](./examples/manual/) example uses hand-written tables, names, invokers and template interface IDs. It also demonstrates inheritance in both directions between manual interfaces and the selected backend.
 
 ```cpp
 struct IManualRoot;
@@ -817,7 +817,7 @@ assert(handle->read() == 20);
 
 `fct::interface<Self, Entries...>` takes the interface being declared as its first argument. Only the remaining arguments contribute vtable entries, one per base interface or method alias in declaration order. Append new methods when an interface must evolve across a binary boundary.
 
-The macro layout belongs to `Self`. A macro interface can list a reflected base in `fct::interface<Self, Base, Entries...>`. A reflected interface can derive from a macro interface using ordinary C++ inheritance. Both forms support implicit handle upcasts, as shown in the [mixed example](./examples/mixed/main.cpp).
+The macro layout belongs to `Self`. A macro interface can list a reflected base in `fct::interface<Self, Base, Entries...>`. A reflected interface can derive from a macro interface using ordinary C++ inheritance. Both forms support implicit handle upcasts.
 
 The method alias accepts a function signature:
 
@@ -828,7 +828,7 @@ using Quote = quote<double(double)>;
 struct IQuote : fct::interface<IQuote, Quote> {};
 ```
 
-The default dispatcher calls the implementation member with the name supplied to `FACET_METHOD`. A custom dispatcher and a version fallback are available through the method alias:
+The macro dispatcher first tries `Impl::name(self, args...)` with a `typed_facets<Impl, Face>` handle. If that call is ill-formed or its result cannot convert to the interface return type, it tries `self.get()->name(args...)`. Both calls use ordinary C++ overload resolution.
 
 ```cpp
 FACET_METHOD(value, value);
@@ -845,18 +845,15 @@ struct IRevisioned : fct::interface<IRevisioned, value<int()>, ValueAfterUpgrade
 
 Use `type_name<Signature>::dispatch_via<callable>` when an implementation needs an adapter. The callable receives `typed_facets<Impl, Face>` followed by the method arguments.
 
-Runtime ids for macro interfaces use a manual `interface_id` specialization:
+A macro interface can declare its runtime ID alongside its methods. Use a stable string for queries across shared libraries.
 
 ```cpp
-struct IRoot : fct::interface<IRoot, root_value<int()>> {};
-
-namespace fct {
-template<>
-struct interface_id<IRoot> {
-    static constexpr interface_id_t value = "vendor.product.IRoot";
+struct IRoot : fct::interface<IRoot, root_value<int()>> {
+    static constexpr char id[] = "vendor.product.IRoot";
 };
-}
 ```
+
+For a local ID, declare `static constexpr char id[] = "";` inside the interface. The array's address distinguishes interfaces, including individual template specializations. An explicit `fct::interface_id<Face>` specialization takes precedence.
 
 The same `FACET_METHOD` declaration must be reused when the same operation participates in overload resolution across interfaces. Method names are represented by types in the facade.
 
@@ -1139,15 +1136,16 @@ Because `destroy` is stored in the block, destruction always runs code from the 
 
 The [`examples/`](./examples/) directory contains programs that check themselves with `assert`. Don't build them with `NDEBUG`.
 
+Each runner lists individual test builds with a name, an example directory and compiler flags. Dual-backend examples use macro declarations by default. For a reflection build with GCC, `-std=c++26 -freflection` enables compiler support and `-DFACET_EXAMPLE_REFLECTION` selects the example's reflection declarations. Each variant of `abi` and `evolution` builds its host and plugin with the same flags.
+
 | Example | Demonstrates |
 | --- | --- |
-| [`basic`](./examples/basic/) | Specs, `as_facets`, inheritance, diamond upcasts, interface templates, `has_vtable_for` |
-| [`query`](./examples/query/) | Runtime queries with `local_id` from interface and opaque handles, failing queries, template interfaces |
-| [`overload`](./examples/overload/) | Overloads within one interface and across interfaces, interface-specific static dispatch, `as<Face>()` |
-| [`dispatch`](./examples/dispatch/) | Lookup precedence, defaults with `dispatch_via`, constrained dispatchers |
-| [`manual`](./examples/manual/) | Hand-written protocol specializations, embedded base tables, ids for template interfaces, mixing manual and reflected interfaces |
-| [`macros`](./examples/macros/) | C++20 macro interfaces, inherited overloads and custom dispatch with `dispatch_via` |
-| [`mixed`](./examples/mixed/) | Macro and reflected interfaces inheriting from each other in a three-level counter hierarchy |
+| [`basic`](./examples/basic/) | `as_facets`, inheritance, interface templates, `has_vtable_for` |
+| [`upcast`](./examples/upcast/) | Implicit conversions from the bottom of a diamond to each branch and the common base |
+| [`query`](./examples/query/) | Successful and failed queries from interface and opaque handles, distinct IDs for template specializations |
+| [`overload`](./examples/overload/) | Overloads within one interface and across interfaces, inherited overloads with custom dispatch, interface-specific static dispatch, `as<Face>()` |
+| [`dispatch`](./examples/dispatch/) | Static and non-static lookup precedence, custom and constrained dispatchers |
+| [`manual`](./examples/manual/) | Hand-written interfaces and template IDs, embedded base tables, and upcasts between manual and macro or reflected interfaces in both inheritance directions |
 | [`memory`](./examples/memory/) | `make_unique`, `make_shared`, borrowed views, `enable_shared_from_self` |
 | [`abi`](./examples/abi/) | Passing handles across a shared-library boundary and querying with `id` |
 | [`evolution`](./examples/evolution/) | `version` and `since`: a level-2 host using a level-1 plugin |

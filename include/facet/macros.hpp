@@ -10,7 +10,7 @@ struct method_since {
     static constexpr auto fallback = Fallback;
 };
 
-template<class Name, class Signature, auto Dispatch = Name::dispatcher, class Since = void>
+template<class Name, class Signature, auto Dispatch = Name::template dispatcher<Signature>, class Since = void>
 struct member_method {
     template<auto Dispatcher>
     using dispatch_via = member_method<Name, Signature, Dispatcher, Since>;
@@ -133,6 +133,14 @@ struct vtable<Face> {
 };
 
 template<detail::macro_interface Face>
+    requires requires {
+        { Face::id } -> std::convertible_to<interface_id_t>;
+    }
+struct interface_id<Face> {
+    static constexpr interface_id_t value = Face::id;
+};
+
+template<detail::macro_interface Face>
 struct direct_bases<Face> {
     using type = typename Face::layout::bases;
 };
@@ -149,27 +157,51 @@ struct vtable_for<Impl, Face> {
 };
 }
 
-#define FACET_METHOD(type_name, member_name)                                                \
-    struct type_name##_facet_name {                                                         \
-        template<class FacetSlot>                                                           \
-        struct bind_def {                                                                   \
-            using type = struct {                                                           \
-                template<class... FacetArgs>                                                \
-                    requires ::std::invocable<FacetSlot, FacetArgs...>                      \
-                decltype(auto) member_name(FacetArgs &&...args) const {                     \
-                    return FacetSlot(this)(::std::forward<FacetArgs>(args)...);             \
-                }                                                                           \
-            };                                                                              \
-        };                                                                                  \
-                                                                                            \
-        template<class FacetSlot>                                                           \
-        using bind = bind_def<FacetSlot>::type;                                             \
-                                                                                            \
-        static constexpr auto dispatcher = [](auto const &self, auto &&...args)             \
-            -> decltype(self.get()->member_name(::std::forward<decltype(args)>(args)...)) { \
-            return self.get()->member_name(::std::forward<decltype(args)>(args)...);        \
-        };                                                                                  \
-    };                                                                                      \
-                                                                                            \
-    template<class FacetSignature>                                                          \
+#define FACET_METHOD(type_name, member_name)                                                                       \
+    struct type_name##_facet_name {                                                                                \
+        template<class FacetSlot>                                                                                  \
+        struct bind_def {                                                                                          \
+            using type = struct {                                                                                  \
+                template<class... FacetArgs>                                                                       \
+                    requires ::std::invocable<FacetSlot, FacetArgs...>                                             \
+                decltype(auto) member_name(FacetArgs &&...args) const {                                            \
+                    return FacetSlot(this)(::std::forward<FacetArgs>(args)...);                                    \
+                }                                                                                                  \
+            };                                                                                                     \
+        };                                                                                                         \
+                                                                                                                   \
+        template<class FacetSlot>                                                                                  \
+        using bind = bind_def<FacetSlot>::type;                                                                    \
+                                                                                                                   \
+        template<class Signature>                                                                                  \
+        struct dispatch;                                                                                           \
+                                                                                                                   \
+        template<class R, class... Args>                                                                           \
+        struct dispatch<R(Args...)> {                                                                              \
+            template<class Impl, class... Faces>                                                                   \
+            static constexpr bool has_member = requires(fct::typed_facets<Impl, Faces...> &self, Args &&...args) { \
+                { self.get()->member_name(::std::forward<Args>(args)...) } -> ::std::convertible_to<R>;            \
+            };                                                                                                     \
+                                                                                                                   \
+            template<class Impl, class... Faces>                                                                   \
+            static constexpr bool has_static = requires(fct::typed_facets<Impl, Faces...> &self, Args &&...args) { \
+                { Impl::member_name(self, ::std::forward<Args>(args)...) } -> ::std::convertible_to<R>;            \
+            };                                                                                                     \
+                                                                                                                   \
+            template<class Impl, class... Faces>                                                                   \
+                requires(has_static<Impl, Faces...> || has_member<Impl, Faces...>)                                 \
+            R operator()(fct::typed_facets<Impl, Faces...> &self, Args &&...args) const {                          \
+                if constexpr (has_static<Impl, Faces...>) {                                                        \
+                    return Impl::member_name(self, ::std::forward<Args>(args)...);                                 \
+                } else {                                                                                           \
+                    return self.get()->member_name(::std::forward<Args>(args)...);                                 \
+                }                                                                                                  \
+            }                                                                                                      \
+        };                                                                                                         \
+                                                                                                                   \
+        template<class Signature>                                                                                  \
+        static constexpr dispatch<Signature> dispatcher = {};                                                      \
+    };                                                                                                             \
+                                                                                                                   \
+    template<class FacetSignature>                                                                                 \
     using type_name = ::fct::detail::member_method<type_name##_facet_name, FacetSignature>
