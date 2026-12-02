@@ -18,13 +18,13 @@ struct [[= fct::spec]] IRetainable {
 #else
 #include <facet/macros.hpp>
 
-FACET_METHOD(Count, count);
-FACET_METHOD(Retain, retain);
-FACET_METHOD(Invoke, invoke);
+FACET_METHOD_NAME(Count, count);
+FACET_METHOD_NAME(Retain, retain);
+FACET_METHOD_NAME(Invoke, invoke);
 
-struct ICounter : fct::interface<ICounter, Count<int()>> {};
+struct ICounter : fct::interface<ICounter, fct::method<Count, int()>> {};
 
 struct IRetainable : fct::interface<IRetainable,
-    Retain<fct::shared_facets<IRetainable>()>,
-    Invoke<void(std::function<void(fct::borrowed_facets<IRetainable>)>)>> {};
+    fct::method<Retain, fct::shared_facets<IRetainable>()>,
+    fct::method<Invoke, void(std::function<void(fct::borrowed_facets<IRetainable>)>)>> {};
 #endif

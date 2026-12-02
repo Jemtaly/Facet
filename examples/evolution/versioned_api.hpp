@@ -30,13 +30,14 @@ struct [[= fct::spec]]
 #include <facet/macros.hpp>
 
 namespace facet_test_evolution {
-FACET_METHOD(Value, value);
+FACET_METHOD_NAME(Value, value);
 #if FACET_TEST_API_LEVEL >= 2
-FACET_METHOD(ValueAfterUpgrade, value_after_upgrade);
-using Upgrade = ValueAfterUpgrade<int(int)>::since<2, upgrade_value>;
-struct IRevisioned : fct::interface<IRevisioned, Value<int()>, Upgrade> {
+FACET_METHOD_NAME(ValueAfterUpgrade, value_after_upgrade);
+struct IRevisioned : fct::interface<IRevisioned,
+    fct::method<Value, int()>,
+    fct::method<ValueAfterUpgrade, int(int)>::since<2, upgrade_value>> {
 #else
-struct IRevisioned : fct::interface<IRevisioned, Value<int()>> {
+struct IRevisioned : fct::interface<IRevisioned, fct::method<Value, int()>> {
 #endif
     static constexpr char id[] = "facet.tests.versioned-api";
     static constexpr fct::interface_version_t version = FACET_TEST_API_LEVEL;

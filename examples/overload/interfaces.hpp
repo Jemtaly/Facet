@@ -41,19 +41,22 @@ struct [[= fct::spec]] IAdjustableCounter : ICounter {
 #else
 #include <facet/macros.hpp>
 
-FACET_METHOD(Calculate, calculate);
-FACET_METHOD(Send, send);
-FACET_METHOD(Value, value);
-FACET_METHOD(Increment, increment);
+FACET_METHOD_NAME(Calculate, calculate);
+FACET_METHOD_NAME(Send, send);
+FACET_METHOD_NAME(Value, value);
+FACET_METHOD_NAME(Increment, increment);
 
-struct ICalculator : fct::interface<ICalculator, Calculate<int(int)>, Calculate<double(double)>> {};
-struct ITextChannel : fct::interface<ITextChannel, Send<std::string(int)>> {};
-struct IIndexChannel : fct::interface<IIndexChannel, Send<double(double)>> {};
+struct ICalculator : fct::interface<ICalculator,
+    fct::method<Calculate, int(int)>,
+    fct::method<Calculate, double(double)>> {};
+struct ITextChannel : fct::interface<ITextChannel, fct::method<Send, std::string(int)>> {};
+struct IIndexChannel : fct::interface<IIndexChannel, fct::method<Send, double(double)>> {};
 
-struct ILeft : fct::interface<ILeft, Value<int()>> {};
-struct IRight : fct::interface<IRight, Value<int()>> {};
+struct ILeft : fct::interface<ILeft, fct::method<Value, int()>> {};
+struct IRight : fct::interface<IRight, fct::method<Value, int()>> {};
 
-struct ICounter : fct::interface<ICounter, Increment<int()>> {};
-using IncrementBy = Increment<int(int)>::dispatch_via<increment_by>;
-struct IAdjustableCounter : fct::interface<IAdjustableCounter, ICounter, IncrementBy> {};
+struct ICounter : fct::interface<ICounter, fct::method<Increment, int()>> {};
+struct IAdjustableCounter : fct::interface<IAdjustableCounter,
+    fct::extends<ICounter>,
+    fct::method<Increment, int(int)>::dispatch_via<increment_by>> {};
 #endif

@@ -26,23 +26,23 @@ struct [[= fct::spec]]
 #else
 #include <facet/macros.hpp>
 
-FACET_METHOD(Root, root);
-FACET_METHOD(Extra, extra);
-FACET_METHOD(Absent, absent);
-FACET_METHOD(Value, value);
+FACET_METHOD_NAME(Root, root);
+FACET_METHOD_NAME(Extra, extra);
+FACET_METHOD_NAME(Absent, absent);
+FACET_METHOD_NAME(Value, value);
 
-struct IRoot : fct::interface<IRoot, Root<int()>> {
+struct IRoot : fct::interface<IRoot, fct::method<Root, int()>> {
     static constexpr char id[] = "";
 };
-struct IExtra : fct::interface<IExtra, Extra<int()>> {
+struct IExtra : fct::interface<IExtra, fct::method<Extra, int()>> {
     static constexpr char id[] = "";
 };
-struct IAbsent : fct::interface<IAbsent, Absent<int()>> {
+struct IAbsent : fct::interface<IAbsent, fct::method<Absent, int()>> {
     static constexpr char id[] = "";
 };
 
 template<class T>
-struct ITemplate : fct::interface<ITemplate<T>, Value<T()>> {
+struct ITemplate : fct::interface<ITemplate<T>, fct::method<Value, T()>> {
     static constexpr char id[] = "";
 };
 #endif

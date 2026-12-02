@@ -9,16 +9,21 @@ struct method_since {
     static constexpr auto version = Version;
     static constexpr auto fallback = Fallback;
 };
+}
 
 template<class Name, class Signature, auto Dispatch = Name::template dispatcher<Signature>, class Since = void>
-struct member_method {
+struct method {
     template<auto Dispatcher>
-    using dispatch_via = member_method<Name, Signature, Dispatcher, Since>;
+    using dispatch_via = method<Name, Signature, Dispatcher, Since>;
 
     template<interface_version_t Version, auto Fallback>
-    using since = member_method<Name, Signature, Dispatch, method_since<Version, Fallback>>;
+    using since = method<Name, Signature, Dispatch, detail::method_since<Version, Fallback>>;
 };
 
+template<class Base>
+struct extends {};
+
+namespace detail {
 template<class Face, class Entries, class Indices = std::make_index_sequence<Entries::size>>
 struct interface_layout;
 
@@ -26,13 +31,16 @@ template<class Face, class... Entries, std::size_t... Indices>
 struct interface_layout<Face, type_list<Entries...>, std::index_sequence<Indices...>> {
     using face_type = Face;
 
+    template<class Entry>
+    struct pointer;
+
     template<class Base>
-    struct pointer {
+    struct pointer<extends<Base>> {
         using type = vtable_t<Base> const *;
     };
 
     template<class Name, class R, class... Args, auto Dispatch, class Since>
-    struct pointer<member_method<Name, R(Args...), Dispatch, Since>> {
+    struct pointer<method<Name, R(Args...), Dispatch, Since>> {
         using type = R (*)(facets<Face>, Args...);
     };
 
@@ -44,10 +52,13 @@ struct interface_layout<Face, type_list<Entries...>, std::index_sequence<Indices
         [[no_unique_address]] fct::tuple<pointer_t<Entries>...> entries;
     };
 
+    template<std::size_t I, class Entry>
+    struct entry_traits;
+
     template<std::size_t I, class Base>
-    struct entry_traits {
+    struct entry_traits<I, extends<Base>> {
         struct entry_type {
-            constexpr pointer_t<Base> operator()(vtable_type const *vt) const noexcept {
+            constexpr vtable_t<Base> const *operator()(vtable_type const *vt) const noexcept {
                 return fct::get<I>(vt->entries);
             }
         };
@@ -59,7 +70,7 @@ struct interface_layout<Face, type_list<Entries...>, std::index_sequence<Indices
     };
 
     template<std::size_t I, class Name, class R, class... Args, auto Dispatch, class Since>
-    struct entry_traits<I, member_method<Name, R(Args...), Dispatch, Since>> {
+    struct entry_traits<I, method<Name, R(Args...), Dispatch, Since>> {
         struct entry_type {
             R operator()(facets<Face> self, Args... args) const {
                 auto const *vt = self.template vtable_at<0>();
@@ -92,7 +103,7 @@ struct interface_layout<Face, type_list<Entries...>, std::index_sequence<Indices
 
     template<class Impl, class Base>
         requires has_vtable_for<Impl, Base>
-    struct pointer_for<Impl, Base> {
+    struct pointer_for<Impl, extends<Base>> {
         static constexpr auto value = vtable_for_v<Impl, Base>;
     };
 
@@ -100,7 +111,7 @@ struct interface_layout<Face, type_list<Entries...>, std::index_sequence<Indices
         requires requires(typed_facets<Impl, Face> typed_self, Args... args) {
             { Dispatch(typed_self, std::forward<Args>(args)...) } -> std::convertible_to<R>;
         }
-    struct pointer_for<Impl, member_method<Name, R(Args...), Dispatch, Since>> {
+    struct pointer_for<Impl, method<Name, R(Args...), Dispatch, Since>> {
         static R call(facets<Face> self, Args... args) {
             typed_facets<Impl, Face> typed_self(self);
             return Dispatch(typed_self, std::forward<Args>(args)...);
@@ -157,8 +168,8 @@ struct vtable_for<Impl, Face> {
 };
 }
 
-#define FACET_METHOD(type_name, member_name)                                                                       \
-    struct type_name##_facet_name {                                                                                \
+#define FACET_METHOD_NAME(type_name, member_name)                                                                  \
+    struct type_name {                                                                                             \
         template<class FacetSlot>                                                                                  \
         struct bind_def {                                                                                          \
             using type = struct {                                                                                  \
@@ -201,7 +212,4 @@ struct vtable_for<Impl, Face> {
                                                                                                                    \
         template<class Signature>                                                                                  \
         static constexpr dispatch<Signature> dispatcher = {};                                                      \
-    };                                                                                                             \
-                                                                                                                   \
-    template<class FacetSignature>                                                                                 \
-    using type_name = ::fct::detail::member_method<type_name##_facet_name, FacetSignature>
+    }

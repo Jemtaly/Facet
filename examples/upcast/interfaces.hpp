@@ -23,13 +23,14 @@ struct [[= fct::spec]] IBottom
 #else
 #include <facet/macros.hpp>
 
-FACET_METHOD(Top, top);
-FACET_METHOD(Left, left);
-FACET_METHOD(Right, right);
-FACET_METHOD(Bottom, bottom);
+FACET_METHOD_NAME(Top, top);
+FACET_METHOD_NAME(Left, left);
+FACET_METHOD_NAME(Right, right);
+FACET_METHOD_NAME(Bottom, bottom);
 
-struct ITop : fct::interface<ITop, Top<int()>> {};
-struct ILeft : fct::interface<ILeft, ITop, Left<int()>> {};
-struct IRight : fct::interface<IRight, ITop, Right<int()>> {};
-struct IBottom : fct::interface<IBottom, ILeft, IRight, Bottom<int()>> {};
+struct ITop : fct::interface<ITop, fct::method<Top, int()>> {};
+struct ILeft : fct::interface<ILeft, fct::extends<ITop>, fct::method<Left, int()>> {};
+struct IRight : fct::interface<IRight, fct::extends<ITop>, fct::method<Right, int()>> {};
+struct IBottom : fct::interface<IBottom,
+    fct::extends<ILeft>, fct::extends<IRight>, fct::method<Bottom, int()>> {};
 #endif

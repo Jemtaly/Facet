@@ -44,17 +44,18 @@ struct [[= fct::spec]] IFunction<Ret(Args...)> {
 #else
 #include <facet/macros.hpp>
 
-FACET_METHOD(Select, select);
-FACET_METHOD(QuoteDollars, quote_dollars_per_kilogram);
-FACET_METHOD(QuoteCents, quote_cents_per_gram);
-FACET_METHOD(Invoke, invoke);
+FACET_METHOD_NAME(Select, select);
+FACET_METHOD_NAME(QuoteDollars, quote_dollars_per_kilogram);
+FACET_METHOD_NAME(QuoteCents, quote_cents_per_gram);
+FACET_METHOD_NAME(Invoke, invoke);
 
-struct ISelect : fct::interface<ISelect, Select<int(int)>> {};
+struct ISelect : fct::interface<ISelect, fct::method<Select, int(int)>> {};
 
-using Cents = QuoteCents<double(double)>::dispatch_via<dispatch_cents>;
-struct IShippingQuote : fct::interface<IShippingQuote, QuoteDollars<double(double)>, Cents> {};
+struct IShippingQuote : fct::interface<IShippingQuote,
+    fct::method<QuoteDollars, double(double)>,
+    fct::method<QuoteCents, double(double)>::dispatch_via<dispatch_cents>> {};
 
 template<class Ret, class... Args>
 struct IFunction<Ret(Args...)> : fct::interface<IFunction<Ret(Args...)>,
-    typename Invoke<Ret(Args...)>::template dispatch_via<invoke_callable<Ret, Args...>>> {};
+    typename fct::method<Invoke, Ret(Args...)>::template dispatch_via<invoke_callable<Ret, Args...>>> {};
 #endif

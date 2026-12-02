@@ -19,11 +19,11 @@ struct [[= fct::spec]] [[= fct::id("facet.tests.manual.derived")]] IDerived : IM
 #else
 #include <facet/macros.hpp>
 
-FACET_METHOD(Root, root);
-FACET_METHOD(DerivedMethod, derived);
+FACET_METHOD_NAME(Root, root);
+FACET_METHOD_NAME(DerivedMethod, derived);
 
-struct IRoot : fct::interface<IRoot, Root<int()>> {};
-struct IDerived : fct::interface<IDerived, IManualBase, DerivedMethod<int()>> {
+struct IRoot : fct::interface<IRoot, fct::method<Root, int()>> {};
+struct IDerived : fct::interface<IDerived, fct::extends<IManualBase>, fct::method<DerivedMethod, int()>> {
     static constexpr char id[] = "facet.tests.manual.derived";
 };
 #endif

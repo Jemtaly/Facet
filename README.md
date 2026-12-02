@@ -85,12 +85,12 @@ assert(named->name() == "Rex");
 - **Multiple interfaces per handle.** `fct::facets<IA, IB>` carries one function table per interface. Calls through `->` use normal overload resolution across all of them.
 - **Interface inheritance.** Transitive, multiple and diamond inheritance are supported, with implicit upcasts checked at compile time.
 - **Runtime cross-casts.** Interfaces identified with `[[=fct::id("...")]]` or `[[=fct::local_id]]` can be looked up at runtime from any handle to the same object, including a fully opaque `fct::opaque`.
-- **Configurable dispatch.** Exact and compatible matches between member and static functions are picked in a defined order. You can override this per method with `[[=fct::dispatch_via(f)]]`.
+- **Configurable dispatch.** Reflection declarations use defined exact and compatible matching. Macro declarations use static-first lookup followed by member lookup. Both forms support per-method custom dispatchers.
 - **ABI-oriented layout.** Handles and function tables are simple, trivially copyable structures of pointers that can be passed across shared-library boundaries.
 - **Interface evolution.** `[[=fct::version(n)]]` and `[[=fct::since(n, fallback)]]` let newer clients safely use objects built against older interface revisions.
 - **Optional ownership wrappers.** `unique_facets`, `shared_facets` (atomic reference counting) and `borrowed_facets` are available, along with `enable_shared_from_self`.
 - **C++20 core.** Handles, conversions, facades and the protocol primitives are available without `<meta>` or compiler reflection support.
-- **Macro declarations.** `FACET_METHOD` and `fct::interface` cover hand-written interfaces while keeping vtable generation and facade composition in the library.
+- **Macro declarations.** `FACET_METHOD_NAME` and `fct::interface` cover hand-written interfaces while keeping vtable generation and facade composition in the library.
 - **Open protocol.** Core protocol specializations can be used when a custom vtable layout or dispatch path is required, and they combine with macro and reflected interfaces.
 - **Header-only, with no build-system or binary dependencies.**
 
@@ -125,7 +125,7 @@ Facet is header-only. Add the [`include/`](./include/) directory to your compile
 | --- | --- |
 | [`<facet.hpp>`](./include/facet.hpp) | Aggregate header for the core and memory APIs, with optional interface headers |
 | [`<facet/core.hpp>`](./include/facet/core.hpp) | Core handles, protocol primitives, facades, conversions and runtime queries |
-| [`<facet/macros.hpp>`](./include/facet/macros.hpp) | `FACET_METHOD` and `fct::interface` declarations for hand-written interfaces |
+| [`<facet/macros.hpp>`](./include/facet/macros.hpp) | `FACET_METHOD_NAME` and `fct::interface` declarations for hand-written interfaces |
 | [`<facet/reflection.hpp>`](./include/facet/reflection.hpp) | Reflection-generated protocol from `[[=fct::spec]]` interfaces, plus reflection annotations and ids |
 | [`<facet/memory.hpp>`](./include/facet/memory.hpp) | Memory-management aggregate header |
 | [`<facet/memory/unique.hpp>`](./include/facet/memory/unique.hpp) | Unique ownership wrappers and factories |
@@ -670,7 +670,7 @@ Guidelines:
 
 ### 6.10 Interface evolution and versioning
 
-Generated vtables start with a `version` field taken from `[[=fct::version(n)]]`. A method marked `[[=fct::since(n, fallback)]]` is called through the vtable only if `vtable->version >= n`. Otherwise the caller runs `fallback(self, args...)` instead and never reads the missing slot. Here `self` is the type-erased `facets<Face>`. Macro interfaces use `Face::version` and `type_name<Signature>::since<Version, Fallback>` for the same mechanism.
+Generated vtables start with a `version` field taken from `[[=fct::version(n)]]`. A method marked `[[=fct::since(n, fallback)]]` is called through the vtable only if `vtable->version >= n`. Otherwise the caller runs `fallback(self, args...)` instead and never reads the missing slot. Here `self` is the type-erased `facets<Face>`. Macro interfaces use `Face::version` and `fct::method<Name, Signature>::since<Version, Fallback>` for the same mechanism.
 
 ```cpp
 struct [[=fct::spec]]
@@ -792,17 +792,32 @@ Guidelines:
 
 ### 6.12 Macro-defined interfaces
 
-`<facet/macros.hpp>` provides a separate declaration path for interfaces described with reusable method-name types. Define each operation name once with `FACET_METHOD`, then reuse the resulting alias in every interface that exposes that operation:
+`<facet/macros.hpp>` provides a separate declaration path for interfaces described with reusable method-name types. Declare each operation name once with `FACET_METHOD_NAME`. Use `fct::method<Name, Signature>` to give that operation a signature in an interface.
+
+Include `<facet/macros.hpp>` directly when only the macro declarations are needed:
+
+```cpp
+#include <facet/macros.hpp>
+```
+
+The aggregate header can enable the same declarations before it is included:
+
+```cpp
+#define FACET_ENABLE_MACROS 1
+#include <facet.hpp>
+```
+
+`FACET_ENABLE_MACROS` selects declarations included by `<facet.hpp>`. Dispatch rules come from the interface declaration and its method entries.
 
 ```cpp
 #include <cassert>
 #include <facet/macros.hpp>
 
-FACET_METHOD(root_value, root_value);
-FACET_METHOD(read, read);
+FACET_METHOD_NAME(RootValue, root_value);
+FACET_METHOD_NAME(Read, read);
 
-struct IRoot : fct::interface<IRoot, root_value<int()>> {};
-struct IReader : fct::interface<IReader, IRoot, read<int()>> {};
+struct IRoot : fct::interface<IRoot, fct::method<RootValue, int()>> {};
+struct IReader : fct::interface<IReader, fct::extends<IRoot>, fct::method<Read, int()>> {};
 
 struct Reader {
     int root_value() const { return 10; }
@@ -815,47 +830,93 @@ assert(handle->root_value() == 10);
 assert(handle->read() == 20);
 ```
 
-`fct::interface<Self, Entries...>` takes the interface being declared as its first argument. Only the remaining arguments contribute vtable entries, one per base interface or method alias in declaration order. Append new methods when an interface must evolve across a binary boundary.
+`fct::interface<Self, Entries...>` takes the interface being declared as its first argument. Only the remaining arguments contribute vtable entries, one per base interface or method in declaration order. The first argument must be the exact interface type that derives from `fct::interface`. Append new methods when an interface must evolve across a binary boundary. Keep existing entries and base interfaces in the same order across an ABI boundary.
 
-The macro layout belongs to `Self`. A macro interface can list a reflected base in `fct::interface<Self, Base, Entries...>`. A reflected interface can derive from a macro interface using ordinary C++ inheritance. Both forms support implicit handle upcasts.
+Declare each direct base with its own `fct::extends<Base>` entry. The base can be a macro, reflected or manually defined interface. A reflected interface can derive from a macro interface using ordinary C++ inheritance. Both forms support implicit handle upcasts.
 
-The method alias accepts a function signature:
+The first argument to `FACET_METHOD_NAME` names the reusable operation type. The second argument names the member function used by the default dispatcher. Pair the name type with a function signature written as `Return(Arguments...)` in `fct::method`.
 
 ```cpp
-FACET_METHOD(quote, quote);
+FACET_METHOD_NAME(Quote, quote);
 
-using Quote = quote<double(double)>;
-struct IQuote : fct::interface<IQuote, Quote> {};
+struct IQuote : fct::interface<IQuote, fct::method<Quote, double(double)>> {};
 ```
 
-The macro dispatcher first tries `Impl::name(self, args...)` with a `typed_facets<Impl, Face>` handle. If that call is ill-formed or its result cannot convert to the interface return type, it tries `self.get()->name(args...)`. Both calls use ordinary C++ overload resolution.
+Reuse one name type for overloads of the same operation. Each signature becomes a separate vtable entry and facade overload:
 
 ```cpp
-FACET_METHOD(value, value);
-FACET_METHOD(value_after_upgrade, value_after_upgrade);
+FACET_METHOD_NAME(Calculate, calculate);
 
-using ValueAfterUpgrade = value_after_upgrade<int(int)>::since<2, [](auto self, int delta) {
+struct ICalculator : fct::interface<ICalculator,
+    fct::method<Calculate, int(int)>,
+    fct::method<Calculate, double(double)>> {};
+```
+
+The macro dispatcher checks the static form first. It calls `Impl::member_name(self, args...)` with a `typed_facets<Impl, Face>` handle when that expression is well formed and convertible to the declared return type. It uses `self.get()->member_name(args...)` when the static form is unavailable. Overload resolution inside the selected expression follows ordinary C++ rules. A static function is selected whenever both forms are viable. The macro path compares the two forms by viability and applies overload resolution inside the selected form.
+
+If neither form is usable, `vtable_for<Impl, Face>` is unavailable and binding `Impl` to that interface fails at compile time.
+
+```cpp
+FACET_METHOD_NAME(Select, select);
+
+struct ISelect : fct::interface<ISelect, fct::method<Select, int(int)>> {};
+
+struct Selector {
+    int select(int value) const { return value + 1; }
+
+    static int select(fct::typed_facets<Selector, ISelect>, int value) {
+        return value + 2;
+    }
+};
+```
+
+`Selector` uses the static overload for `ISelect` because it is viable.
+
+Define a fallback as a named `inline constexpr` callable and reference it directly in the interface with `::since<Version, Fallback>`.
+
+```cpp
+FACET_METHOD_NAME(Value, value);
+FACET_METHOD_NAME(ValueAfterUpgrade, value_after_upgrade);
+
+inline constexpr auto upgrade_value = [](auto self, int delta) {
     return self->value() + delta;
-}>;
+};
 
-struct IRevisioned : fct::interface<IRevisioned, value<int()>, ValueAfterUpgrade> {
+struct IRevisioned : fct::interface<IRevisioned,
+    fct::method<Value, int()>,
+    fct::method<ValueAfterUpgrade, int(int)>::since<2, upgrade_value>> {
     static constexpr fct::interface_version_t version = 2;
 };
 ```
 
-Use `type_name<Signature>::dispatch_via<callable>` when an implementation needs an adapter. The callable receives `typed_facets<Impl, Face>` followed by the method arguments.
+`interface<Self, Entries...>` stores version zero unless `Self::version` supplies another value. When a caller uses a table with a lower version than the method's `since` value, the caller invokes the fallback with `facets<Self>` and the method arguments. The fallback is a call-side compatibility path. The implementation still needs to provide every method in the revision it implements.
+
+For a custom dispatcher, define a named `inline constexpr` callable and reference it on the method with `::dispatch_via<Dispatcher>`. The dispatcher receives `typed_facets<Impl, Face>` followed by the method arguments.
+
+```cpp
+FACET_METHOD_NAME(NormalizedQuote, normalized_quote);
+
+inline constexpr auto normalized_quote_adapter = [](auto self, double kg) {
+    return self.get()->quote_grams(kg * 1000.0);
+};
+
+struct INormalizedQuote : fct::interface<INormalizedQuote,
+    fct::method<NormalizedQuote, double(double)>::dispatch_via<normalized_quote_adapter>> {};
+```
+
+`dispatch_via` replaces the default static and member lookup for that method.
 
 A macro interface can declare its runtime ID alongside its methods. Use a stable string for queries across shared libraries.
 
 ```cpp
-struct IRoot : fct::interface<IRoot, root_value<int()>> {
+struct IRoot : fct::interface<IRoot, fct::method<RootValue, int()>> {
     static constexpr char id[] = "vendor.product.IRoot";
 };
 ```
 
-For a local ID, declare `static constexpr char id[] = "";` inside the interface. The array's address distinguishes interfaces, including individual template specializations. An explicit `fct::interface_id<Face>` specialization takes precedence.
+For a local ID, declare `static constexpr char id[] = "";` inside the interface. The array's address distinguishes interfaces, including individual template specializations. Runtime query IDs come from `id` or an explicit `fct::interface_id<Face>` specialization. Direct use and upcasts remain available when an interface has no query ID.
 
-The same `FACET_METHOD` declaration must be reused when the same operation participates in overload resolution across interfaces. Method names are represented by types in the facade.
+The same `FACET_METHOD_NAME` declaration must be reused when the same operation participates in overload resolution across interfaces. Method names are represented by types in the facade, so one overload set requires the same name type even when member names match.
 
 ---
 
@@ -1002,12 +1063,14 @@ For every `[[=fct::spec]]` type `Face`, this header provides `vtable<Face>`, `di
 
 | Entity | Description |
 | --- | --- |
-| `FACET_METHOD(type_name, member_name)` | Declares a reusable method-name type and a signature alias. The alias is used as `type_name<Return(Args...)>`. |
-| `interface<Self, Entries...>` | Generates the vtable layout and protocol specializations for `Self` from its base-interface and method entries. |
-| `type_name<Signature>::dispatch_via<Dispatcher>` | Creates a method entry with a custom implementation dispatcher. |
-| `type_name<Signature>::since<Version, Fallback>` | Creates a method entry with a version fallback. |
+| `FACET_METHOD_NAME(type_name, member_name)` | Declares the name type `type_name` for the facade member `member_name` and supplies its default dispatcher. |
+| `method<Name, Signature>` | Declares a method entry with the given name type and function signature. |
+| `interface<Self, Entries...>` | Generates the vtable layout and protocol specializations for `Self` from its base-interface and method entries. `Self::version` defaults to zero and entry order defines the layout. |
+| `extends<Base>` | Declares one direct base interface in the entry list. |
+| `fct::method<Name, Signature>::dispatch_via<Dispatcher>` | Creates a method entry with a custom implementation dispatcher. `Dispatcher` receives `typed_facets<Impl, Face>` and the method arguments. |
+| `fct::method<Name, Signature>::since<Version, Fallback>` | Creates a method entry with a call-side version fallback. The fallback receives `facets<Face>` and the method arguments. |
 
-The same `FACET_METHOD` declaration must be reused when the same operation participates in overload resolution across interfaces. Method names are represented by types in the facade.
+The same `FACET_METHOD_NAME` declaration must be reused when the same operation participates in overload resolution across interfaces. Method names are represented by types in the facade.
 
 ### 7.4 `<facet/memory.hpp>`
 
@@ -1109,7 +1172,7 @@ The precedence is described in [Section 6.4](#64-implementation-lookup-rules).
 1. Recovers the handle through the bound name object.
 2. Calls an overload set built from the matching invokers, passing the handle and the forwarded arguments.
 
-Each invoker takes `facets<Face>` as its first parameter, and the handle converts to that type by implicit upcast. Normal C++ overload resolution then picks the right interface method. `FACET_METHOD` supplies a name type with the required binding, and reflection creates equivalent name types from method identifiers. `typed_facets::operator->` reinterprets the handle's address as a pointer to this facade. `as<Face>()` does the same with a single-interface facade.
+Each invoker takes `facets<Face>` as its first parameter, and the handle converts to that type by implicit upcast. Normal C++ overload resolution then picks the right interface method. `FACET_METHOD_NAME` supplies a name type with the required binding, and reflection creates equivalent name types from method identifiers. `typed_facets::operator->` reinterprets the handle's address as a pointer to this facade. `as<Face>()` does the same with a single-interface facade.
 
 ### 8.6 Upcasts
 
