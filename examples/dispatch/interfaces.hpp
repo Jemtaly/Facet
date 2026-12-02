@@ -31,7 +31,6 @@ struct [[= fct::spec]] ISelect {
 
 struct [[= fct::spec]] IShippingQuote {
     double quote_dollars_per_kilogram(double kilograms) const;
-
     [[= fct::dispatch_via(dispatch_cents)]]
     double quote_cents_per_gram(double grams) const;
 };
